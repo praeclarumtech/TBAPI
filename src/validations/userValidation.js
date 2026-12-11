@@ -34,13 +34,16 @@ export const registerValidation = Joi.object().keys({
       'string.pattern.name':
         'Password must contain a capital letter, a special character and a digit. Password length must be minimum 8 characters.',
     }),
-  confirmPassword: Joi.string().required().valid(Joi.ref('password')).messages({
-    'string.base': `Confirm Password should be a type of text`,
-    'string.empty': 'Confirm Password is not allowed to be empty',
-    // 'any.required': `Confirm Password is Required`,
-    'any.only': `Password and confirm password should be same`,
-    'string.pattern.name': `Confirm Password must contain a capital letter, a special character and a digit. Password length must be minimum 8 characters.`,
-  }),
+  confirmPassword: Joi.any()
+    .optional()
+    .custom((value, helpers) => {
+      if (value === undefined || value === null || value === '') return value;
+      const password = helpers.state.ancestors[0]?.password;
+      if (value !== password) {
+        return helpers.message('Password and confirm password should be same');
+      }
+      return value;
+    }),
   firstName: Joi.string().allow(null, '').messages({
     'string.base': 'First name must be a string.',
     'string.empty': 'First name cannot be empty.',

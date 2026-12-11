@@ -469,6 +469,7 @@ export const updateProfile = (req, res) => {
         designation,
         isActive,
         password,
+        role,
 
         //vendor details
         whatsapp_number,
@@ -493,10 +494,58 @@ export const updateProfile = (req, res) => {
         phoneNumber,
         dateOfBirth,
         designation,
-        isActive,
       };
 
+      if (isActive === true || isActive === 'true') {
+        updateData.isActive = true;
+      } else if (isActive === false || isActive === 'false') {
+        updateData.isActive = false;
+      }
+
+      // FormData sends missing inputs as "". Those must not be written, or
+      // date/phone casts fail and the whole user update is rejected.
+      Object.keys(updateData).forEach((key) => {
+        const value = updateData[key];
+        if (
+          value === undefined ||
+          value === null ||
+          value === '' ||
+          value === 'null'
+        ) {
+          delete updateData[key];
+        }
+      });
+
+      if (role !== undefined && role !== null && String(role).trim() !== '') {
+        const existingRole = await getRoleByNameService(role);
+        if (!existingRole) {
+          logger.warn(`Role ${Message.NOT_FOUND}`);
+          return HandleResponse(
+            res,
+            false,
+            StatusCodes.NOT_FOUND,
+            `Role ${Message.NOT_FOUND}`
+          );
+        }
+        updateData.role = existingRole.name.toLowerCase();
+        updateData.roleId = existingRole._id;
+      }
+
       if (password) {
+        const confirmPassword = req.body.confirmPassword;
+        if (
+          confirmPassword !== undefined &&
+          confirmPassword !== null &&
+          String(confirmPassword) !== '' &&
+          String(confirmPassword) !== String(password)
+        ) {
+          return HandleResponse(
+            res,
+            false,
+            StatusCodes.BAD_REQUEST,
+            'Password and confirm password should be same'
+          );
+        }
         updateData.password = await bcrypt.hash(password, 10);
         const actorId = req.user?.id || req.user?._id || 'unknown';
         if (mongoose.Types.ObjectId.isValid(actorId)) {
@@ -541,48 +590,47 @@ export const updateProfile = (req, res) => {
         company_website,
       };
 
-      Object.keys(vendorUpdateData).forEach(
-        (key) =>
-          (vendorUpdateData[key] === undefined ||
-            vendorUpdateData[key] === null) &&
-          delete vendorUpdateData[key]
-      );
+      Object.keys(vendorUpdateData).forEach((key) => {
+        const value = vendorUpdateData[key];
+        if (
+          value === undefined ||
+          value === null ||
+          value === '' ||
+          value === 'null'
+        ) {
+          delete vendorUpdateData[key];
+        }
+      });
       let updatedVendor = null;
 
       if (Object.keys(vendorUpdateData).length > 0) {
         const existingVendor = await findVendorByUserId({
           userId: updatedUser._id,
         });
+        const userRole = String(
+          userWithRole?.roleId?.name || userWithRole?.role || ''
+        ).toLowerCase();
+        const isVendorOrClient =
+          userRole === Enum.VENDOR || userRole === Enum.CLIENT;
         if (existingVendor) {
           updatedVendor = await updateVendorData(
             updatedUser._id,
             vendorUpdateData
           );
-        } else {
-          // Check if user is vendor or client and create vendor profile if it doesn't exist
-          const userRole = userWithRole?.roleId?.name || userWithRole?.role;
-          if (userRole === Enum.VENDOR || userRole === Enum.CLIENT) {
-            // Determine if requester is admin
-            const isAdminFlag = req.user?.role === Enum.ADMIN || false;
-            const vendorData = {
-              userId: updatedUser._id,
-              ...vendorUpdateData,
-              type: userRole,
-              isAdmin: isAdminFlag, // Store isAdmin flag in database
-            };
-            const newVendor = await createVendorData(vendorData);
-            await updateProfileById(updatedUser._id, {
-              vendorProfileId: newVendor._id,
-            });
-            updatedVendor = newVendor;
-          } else {
-            return HandleResponse(
-              res,
-              false,
-              StatusCodes.NOT_FOUND,
-              `Profile ${Message.NOT_FOUND}`
-            );
-          }
+        } else if (isVendorOrClient) {
+          // Determine if requester is admin
+          const isAdminFlag = req.user?.role === Enum.ADMIN || false;
+          const vendorData = {
+            userId: updatedUser._id,
+            ...vendorUpdateData,
+            type: userRole,
+            isAdmin: isAdminFlag, // Store isAdmin flag in database
+          };
+          const newVendor = await createVendorData(vendorData);
+          await updateProfileById(updatedUser._id, {
+            vendorProfileId: newVendor._id,
+          });
+          updatedVendor = newVendor;
         }
       }
 
