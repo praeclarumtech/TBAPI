@@ -1,8 +1,23 @@
 import Role from '../models/roleModel.js';
 import { PermissionKey } from '../utils/enum.js';
 
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const roleNameFilter = (name) => {
+  const trimmed = typeof name === 'string' ? name.trim() : '';
+  if (!trimmed) return null;
+  // RegExp skips the schema lowercase setter, so "HR" still matches a stored "hr" or "HR".
+  return new RegExp(`^${escapeRegExp(trimmed)}$`, 'i');
+};
+
+const findRoleDocumentByName = async (name) => {
+  const nameFilter = roleNameFilter(name);
+  if (!nameFilter) return null;
+  return Role.findOne({ name: nameFilter });
+};
+
 export const createRoleService = async (roleData) => {
-  const exists = await Role.findOne({ name: roleData.name });
+  const exists = await findRoleDocumentByName(roleData.name);
   if (exists) {
     throw new Error('Role already exists');
   }
@@ -24,10 +39,9 @@ export const getRoleByIdService = async (id) => {
 };
 
 export const getRoleByNameService = async (name) => {
-  return await Role.findOne({
-    name: name,
-    $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
-  });
+  const role = await findRoleDocumentByName(name);
+  if (!role || role.isDeleted) return null;
+  return role;
 };
 
 export const updateRoleService = async (id, updates) => {

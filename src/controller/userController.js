@@ -8,7 +8,6 @@ import Vendor from '../models/vendorModel.js';
 import fs from 'fs';
 import xlsx from 'xlsx';
 import csvParser from 'csv-parser';
-import Role from '../models/roleModel.js';
 import mongoose from 'mongoose';
 import { CompanyTypeEnum } from '../utils/enum.js';
 import { HireResourcesEnum } from '../utils/enum.js';
@@ -50,7 +49,6 @@ import {
   findVendorByUserId,
   updateVendorData,
 } from '../services/jobService.js';
-import roleModel from '../models/roleModel.js';
 import { getRoleByNameService } from '../services/roleService.js';
 
 export const register = async (req, res, next) => {
@@ -89,9 +87,7 @@ export const register = async (req, res, next) => {
       );
     }
 
-    let roleId = null;
-
-    const existingRole = await roleModel.findOne({ name: role });
+    const existingRole = await getRoleByNameService(role);
 
     if (!existingRole) {
       logger.warn(`Role ${Message.NOT_FOUND}`);
@@ -103,7 +99,8 @@ export const register = async (req, res, next) => {
       );
     }
 
-    roleId = existingRole._id;
+    role = existingRole.name.toLowerCase();
+    const roleId = existingRole._id;
 
     const createdByAdmin = req.user?.role === Enum.ADMIN;
     const isAdminFlag = createdByAdmin || false;
@@ -114,6 +111,7 @@ export const register = async (req, res, next) => {
         email,
         password,
         confirmPassword,
+        role,
         roleId,
         isActive,
         lastName,
@@ -142,6 +140,7 @@ export const register = async (req, res, next) => {
         email,
         password,
         confirmPassword,
+        role,
         roleId,
         isActive: false,
         lastName,
@@ -230,7 +229,9 @@ export const login = async (req, res) => {
     const token = jwt.sign(
       {
         id: userWithRole._id,
-        role: userWithRole.roleId?.name || 'N/A',
+        role: userWithRole.roleId?.name
+          ? userWithRole.roleId.name.toLowerCase()
+          : 'N/A',
         accessModules: userWithRole.roleId?.accessModules || [],
       },
       process.env.JWT_SECRET,
@@ -272,8 +273,8 @@ export const listOfUsers = async (req, res) => {
     const additionalFilter = {};
     const loggedInUser = req.user; // Get the logged-in user from JWT token
     if (role) {
-      const roleId = await roleModel.findOne({ name: role }).select('_id');
-      if (!roleId) {
+      const matchedRole = await getRoleByNameService(role);
+      if (!matchedRole) {
         logger.warn(`Role ${Message.NOT_FOUND}`);
         return HandleResponse(
           res,
@@ -282,7 +283,7 @@ export const listOfUsers = async (req, res) => {
           `Role ${Message.NOT_FOUND}`
         );
       }
-      additionalFilter.roleId = roleId;
+      additionalFilter.roleId = matchedRole._id;
     }
 
     // Define baseQuery with additional filters
@@ -1016,7 +1017,7 @@ export const importvendorCsv = async (req, res) => {
     }
 
     // ✅ Load roles
-    const roleData = await Role.findOne({ name: req.body.role });
+    const roleData = await getRoleByNameService(req.body.role);
 
     if (!roleData) {
       return HandleResponse(
