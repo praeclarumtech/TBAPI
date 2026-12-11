@@ -63,8 +63,12 @@ const upsertRole = async (name, accessModules) => {
 
 const upsertUser = async ({ role, roleId, email, userName, firstName, lastName }) => {
   const password = await bcrypt.hash(seedPassword, 10);
+  const existingUser = await User.findOne({
+    $or: [{ email }, { userName }],
+  });
+
   const user = await User.findOneAndUpdate(
-    { email },
+    existingUser ? { _id: existingUser._id } : { email },
     {
       $set: {
         userName,
@@ -90,10 +94,15 @@ const upsertUser = async ({ role, roleId, email, userName, firstName, lastName }
 
 const resetSeedData = async () => {
   await Promise.all([
-    jobApplication.deleteMany({ email: /@test\.talentbox\.com$/ }),
+    jobApplication.deleteMany({ email: /@test\.talentbox(\.com)?$/ }),
     jobs.deleteMany({ job_id: /^TEST-/ }),
-    Applicant.deleteMany({ email: /@test\.talentbox\.com$/ }),
-    User.deleteMany({ email: /@test\.talentbox\.com$/ }),
+    Applicant.deleteMany({ email: /@test\.talentbox(\.com)?$/ }),
+    User.deleteMany({
+      $or: [
+        { email: /@test\.talentbox(\.com)?$/ },
+        { userName: { $in: ['testadmin', 'testhr', 'testvendor', 'testclient'] } },
+      ],
+    }),
     Vendor.deleteMany({ addedByRole: seedTag }),
     appliedRoleModel.deleteMany({ appliedRole: { $in: ['MERN Stack Developer', 'QA Engineer'] } }),
     Skills.deleteMany({ skills: { $in: ['MERN Stack', 'Node.js', 'React.js', 'Manual Testing'] } }),
