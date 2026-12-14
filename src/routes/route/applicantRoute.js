@@ -42,7 +42,7 @@ router.post(
   '/addApplicant',
   authorization,
   validator.body(applicantValidation),
-  verifyRoles(Enum.ADMIN),
+  verifyRoles([Enum.ADMIN, Enum.HR]),
   addApplicant
 );
 
@@ -63,7 +63,7 @@ router.put(
 router.get(
   '/viewAllApplicant',
   authorization,
-  verifyRoles([Enum.ADMIN, Enum.VENDOR, Enum.CLIENT]),
+  verifyRoles([Enum.ADMIN, Enum.VENDOR, Enum.CLIENT, Enum.HR]),
   viewAllApplicant
 );
 
@@ -81,7 +81,7 @@ router.get(
 router.get(
   '/viewApplicant/:id',
   authorization,
-  verifyRoles([Enum.ADMIN, Enum.VENDOR, Enum.CLIENT]),
+  verifyRoles([Enum.ADMIN, Enum.VENDOR, Enum.CLIENT, Enum.HR]),
   viewApplicant
 );
 router.get(

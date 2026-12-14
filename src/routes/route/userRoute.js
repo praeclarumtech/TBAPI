@@ -39,7 +39,7 @@ router.post('/create', authorization, verifyRoles([Enum.ADMIN]), validateUserReg
 
 router.post('/login', validator.body(loginValidation), login);
 
-router.get('/listOfUsers', authorization, verifyRoles([Enum.ADMIN]), listOfUsers);
+router.get('/listOfUsers', authorization, verifyRoles([Enum.ADMIN, Enum.HR]), listOfUsers);
 router.get('/getProfileByToken', authorization, getProfileByToken);
 router.get('/viewProfileByID/:id', authorization, viewProfileById);
 router.get('/viewvendorclientCsv', authorization, verifyRoles([Enum.ADMIN]),getCsvvendorclient);
