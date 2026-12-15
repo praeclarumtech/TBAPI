@@ -36,6 +36,41 @@ import { validator } from '../../helpers/validator.js';
 import { authorization, verifyRoles } from '../../helpers/userMiddleware.js';
 import { uploadAttachments } from '../../helpers/multer.js';
 import { Enum } from '../../utils/enum.js';
+import { Message } from '../../utils/constant/message.js';
+import { StatusCodes } from 'http-status-codes';
+
+const denyApplicantAccess = (res) =>
+  res.status(StatusCodes.FORBIDDEN).json({
+    success: false,
+    statusCode: StatusCodes.FORBIDDEN,
+    message: `${Message.ACCESS_DENIED} you do not have permission to access this resource.`,
+  });
+
+// Full applicant edits stay admin-only. Favorite toggles are available to
+// every role that can open the applicants list.
+const verifyApplicantUpdateAccess = (req, res, next) => {
+  const role = req.user?.role;
+  const canViewApplicants = [Enum.ADMIN, Enum.HR, Enum.VENDOR, Enum.CLIENT];
+
+  if (!role || !canViewApplicants.includes(role)) {
+    return denyApplicantAccess(res);
+  }
+
+  if (role === Enum.ADMIN) {
+    return next();
+  }
+
+  const fields = Object.keys(req.body || {});
+  const favoriteOnly =
+    fields.length > 0 && fields.every((field) => field === 'isFavorite');
+
+  if (!favoriteOnly) {
+    return denyApplicantAccess(res);
+  }
+
+  return next();
+};
+
 const router = express.Router();
 
 router.post(
@@ -92,7 +127,7 @@ router.get(
 router.put(
   '/updateApplicant/:id',
   authorization,
-  verifyRoles(Enum.ADMIN),
+  verifyApplicantUpdateAccess,
   validator.body(updateApplicantValidation),
   updateApplicant
 );
@@ -100,7 +135,7 @@ router.put(
 router.put(
   '/updateManyApplicant',
   authorization,
-  verifyRoles(Enum.ADMIN),
+  verifyRoles([Enum.ADMIN, Enum.HR]),
   validator.body(updateManyApplicantsValidation),
   updateManyApplicant
 );
@@ -112,14 +147,14 @@ router.get(
 router.put(
   '/updateImportedApplicant/:id',
   authorization,
-  verifyRoles(Enum.ADMIN),
+  verifyRoles([Enum.ADMIN, Enum.HR]),
   validator.body(updateApplicantValidation),
   updateImportedApplicant
 );
 router.delete(
   '/deleteImportedApplicant/:id',
   authorization,
-  verifyRoles(Enum.ADMIN),
+  verifyRoles([Enum.ADMIN, Enum.HR]),
   deleteImportedApplicant
 );
 router.delete(
@@ -131,7 +166,7 @@ router.delete(
 router.delete(
   '/hardDeleteImportedApplicant/:id',
   authorization,
-  verifyRoles(Enum.ADMIN),
+  verifyRoles([Enum.ADMIN, Enum.HR]),
   hardDeleteImportedApplicant
 );
 
@@ -146,13 +181,13 @@ router.put(
 router.put(
   '/update/status/:id',
   authorization,
-  verifyRoles(Enum.ADMIN),
+  verifyRoles([Enum.ADMIN, Enum.HR]),
   updateStatus
 );
 router.delete(
   '/deleteApplicant/:id',
   authorization,
-  verifyRoles(Enum.ADMIN),
+  verifyRoles([Enum.ADMIN, Enum.HR]),
   deleteApplicant
 );
 
@@ -167,19 +202,19 @@ router.post(
 router.get(
   '/downloadSampleApplicantImport',
   authorization,
-  verifyRoles(Enum.ADMIN),
+  verifyRoles([Enum.ADMIN, Enum.HR]),
   downloadSampleApplicantImport
 );
 router.post(
   '/exportCsv',
   authorization,
-  verifyRoles(Enum.ADMIN),
+  verifyRoles([Enum.ADMIN, Enum.HR]),
   exportApplicantCsv
 );
 router.post(
   '/importCsv',
   authorization,
-  verifyRoles(Enum.ADMIN),
+  verifyRoles([Enum.ADMIN, Enum.HR]),
   importApplicantCsv
 );
 router.delete(
@@ -196,13 +231,13 @@ router.get('/checkApplicant', checkApplicantExists);
 router.patch(
   '/activateApplicant/:id',
   authorization,
-  verifyRoles(Enum.ADMIN),
+  verifyRoles([Enum.ADMIN, Enum.HR]),
   activeApplicant
 );
 router.patch(
   '/inactivateApplicant/:id',
   authorization,
-  verifyRoles(Enum.ADMIN),
+  verifyRoles([Enum.ADMIN, Enum.HR]),
   inActiveApplicant
 );
 

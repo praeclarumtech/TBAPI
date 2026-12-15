@@ -1430,7 +1430,7 @@ export const updateStatusImportApplicant = async (req, res) => {
 };
 export const exportApplicantCsv = async (req, res) => {
   try {
-    if (req.user?.role !== Enum.ADMIN) {
+    if (![Enum.ADMIN, Enum.HR].includes(req.user?.role)) {
       throw new Error('Non-admin users cannot export applicants');
     }
 
@@ -1915,7 +1915,7 @@ export const exportApplicantCsv = async (req, res) => {
         res,
         false,
         StatusCodes.FORBIDDEN,
-        'Only admin users can export applicants.'
+        'Only admin and HR users can export applicants.'
       );
     }
 
