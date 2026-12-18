@@ -56,6 +56,28 @@ import { sendingEmail } from '../helpers/commonFunction/handleEmail.js';
 import states from '../models/stateModel.js';
 import { uploadResumeToDrive } from '../helpers/googleDriveUpload.js';
 
+// Drive upload can stall for longer than the proxy will hold the HTTP request.
+// Save the applicant first, then attach the Drive link when the upload finishes.
+const queueResumeDriveUpload = (file, applicantId) => {
+  if (!file || !applicantId) return;
+
+  const localPath = path.isAbsolute(file.path)
+    ? file.path
+    : path.join(process.cwd(), file.path);
+  const originalName = file.originalname || file.filename;
+
+  uploadResumeToDrive(localPath, originalName)
+    .then((driveUrl) => {
+      if (!driveUrl) return null;
+      return updateApplicantById(applicantId, { resumeUrl: driveUrl });
+    })
+    .catch((error) => {
+      logger.error(
+        `Background resume Drive upload failed for ${applicantId}: ${error.message}`
+      );
+    });
+};
+
 export const uploadResumeAndCreateApplicant = async (req, res) => {
   uploadResume(req, res, async (err) => {
     if (err) {
@@ -377,17 +399,7 @@ export const addApplicant = async (req, res) => {
     const applicant = await createApplicant(applicantData);
 
     if (resumeFile.length > 0) {
-      const file = resumeFile[0];
-      const localPath = path.isAbsolute(file.path)
-        ? file.path
-        : path.join(process.cwd(), file.path);
-      const driveUrl = await uploadResumeToDrive(
-        localPath,
-        file.originalname || file.filename
-      );
-      if (driveUrl) {
-        await updateApplicantById(applicant._id, { resumeUrl: driveUrl });
-      }
+      queueResumeDriveUpload(resumeFile[0], applicant._id);
     }
 
     if (resumeFile.length > 0) {
@@ -1207,17 +1219,7 @@ export const updateApplicant = async (req, res) => {
     }
 
     if (resumeFile.length > 0) {
-      const file = resumeFile[0];
-      const localPath = path.isAbsolute(file.path)
-        ? file.path
-        : path.join(process.cwd(), file.path);
-      const driveUrl = await uploadResumeToDrive(
-        localPath,
-        file.originalname || file.filename
-      );
-      if (driveUrl) {
-        await updateApplicantById(applicantId, { resumeUrl: driveUrl });
-      }
+      queueResumeDriveUpload(resumeFile[0], applicantId);
     }
 
     // Sync updated applicant data to all job applications

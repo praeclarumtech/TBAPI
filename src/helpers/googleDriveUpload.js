@@ -85,7 +85,11 @@ export async function getDriveClient(options = {}) {
         'http://localhost:8765/callback' // redirect not used for refresh
       );
       oauth2Client.setCredentials({ refresh_token: refreshToken });
-      const drive = google.drive({ version: 'v3', auth: oauth2Client });
+      const drive = google.drive({
+        version: 'v3',
+        auth: oauth2Client,
+        timeout: 25000,
+      });
       return { drive };
     }
 
@@ -127,7 +131,7 @@ export async function getDriveClient(options = {}) {
       });
     }
 
-    const drive = google.drive({ version: 'v3', auth });
+    const drive = google.drive({ version: 'v3', auth, timeout: 25000 });
     return { drive };
   } catch (err) {
     logger.error(`Google Drive auth failed: ${err.message}`);
@@ -176,18 +180,21 @@ export async function uploadResumeToDrive(localFilePath, originalName) {
     let readStream;
     try {
       readStream = fs.createReadStream(localFilePath);
-      const response = await client.drive.files.create({
-        supportsAllDrives: true,
-        requestBody: {
-          name,
-          parents: [folderId],
+      const response = await client.drive.files.create(
+        {
+          supportsAllDrives: true,
+          requestBody: {
+            name,
+            parents: [folderId],
+          },
+          media: {
+            mimeType,
+            body: readStream,
+          },
+          fields: 'id, webViewLink, webContentLink',
         },
-        media: {
-          mimeType,
-          body: readStream,
-        },
-        fields: 'id, webViewLink, webContentLink',
-      });
+        { timeout: 25000 }
+      );
 
       const fileId = response.data.id;
       const webViewLink =
@@ -197,11 +204,14 @@ export async function uploadResumeToDrive(localFilePath, originalName) {
       logger.info(`Resume uploaded to Drive: ${name} -> ${webViewLink}`);
       return webViewLink;
     } catch (err) {
+      if (readStream && !readStream.destroyed) readStream.destroy();
       const status = err.response?.status ?? err.code;
       const isRetryable =
         retryableStatus.has(Number(status)) ||
         (typeof err.message === 'string' &&
-          /502|503|504|429|ECONNRESET|ETIMEDOUT|ENOTFOUND/i.test(err.message));
+          /502|503|504|429|ECONNRESET|ETIMEDOUT|ENOTFOUND|ECONNABORTED|timeout/i.test(
+            err.message
+          ));
 
       if (isRetryable && attempt < maxAttempts) {
         const delayMs = Math.min(8000, 500 * 2 ** (attempt - 1));
